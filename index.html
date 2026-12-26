@@ -1,0 +1,2040 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AtrilDigital | Partituras por Instrumento</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        serif: ['Georgia', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- PDF.js para renderizar PDFs reales locales -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- pdf-lib para extraer páginas y generar PDFs individuales / cuadernillo con índice -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Estilo sutil para la hoja de partitura simulada */
+        .music-paper {
+            background-color: #fdfbf7;
+            background-image: linear-gradient(to bottom, transparent 98%, #e5e7eb 98%);
+        }
+        .dark .music-paper-dark {
+            background-color: #121212;
+            color: #f3f4f6;
+        }
+        /* Animación suave para el cambio de vistas */
+        .fade-in {
+            animation: fadeIn 0.25s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Pulso visual del metrónomo */
+        @keyframes beatPulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
+            50% { transform: scale(1.06); box-shadow: 0 0 0 10px rgba(99, 102, 241, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+        }
+        .beat-active {
+            animation: beatPulse 0.25s ease-out;
+        }
+        /* Canvas de anotaciones */
+        #annotation-canvas {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 min-h-screen flex flex-col">
+
+    <!-- Notificación Toast (en lugar de alert) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-4 opacity-0">
+        <div class="bg-slate-900 dark:bg-indigo-600 text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 font-medium text-sm">
+            <span id="toast-icon">✅</span>
+            <span id="toast-msg">Acción completada</span>
+        </div>
+    </div>
+
+    <!-- Barra de navegación superior -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <!-- Logo -->
+            <button onclick="showView('instruments')" class="flex items-center gap-2.5 text-left group">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 group-hover:scale-105 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight">AtrilDigital</h1>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:block">Archivo de Banda</p>
+                </div>
+            </button>
+
+            <!-- Controles globales -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- Botón Conectar / Escanear Google Drive -->
+                <button onclick="openDriveModal()" id="nav-drive-btn" title="Conectar y escanear partituras nuevas en Google Drive" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition flex items-center gap-1.5">
+                    <i data-lucide="folder-sync" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Escanear Drive</span>
+                </button>
+
+                <!-- Botón Cargar desde Repositorio GitHub -->
+                <button onclick="openGithubRepoModal()" id="nav-github-btn" title="Cargar carpetas y PDFs directamente desde GitHub" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 transition flex items-center gap-1.5">
+                    <i data-lucide="github" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">GitHub</span>
+                </button>
+
+                <!-- Interruptor Manos Libres (Wake Lock) -->
+                <button onclick="toggleWakeLock()" id="wakelock-btn" title="Mantener pantalla siempre encendida" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition flex items-center gap-1.5">
+                    <span id="wakelock-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span class="hidden md:inline">Pantalla activa</span>
+                </button>
+
+                <!-- Botón Modo Directo / Setlist -->
+                <button onclick="showView('setlist')" id="nav-setlist-btn" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+                    <span class="hidden sm:inline">Directo</span>
+                    <span id="setlist-badge" class="px-1.5 py-0.5 text-[10px] rounded-full bg-indigo-600 text-white font-bold">0</span>
+                </button>
+
+                <!-- Botón Admin / Añadir Canción -->
+                <button onclick="showView('admin')" id="nav-admin-btn" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
+                    <span class="hidden sm:inline">Añadir canción</span>
+                </button>
+
+                <!-- Botón Modo Oscuro / Atril -->
+                <button onclick="toggleDarkMode()" title="Alternar Modo Atril (Oscuro/Claro)" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                    <svg id="theme-icon-moon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                    <svg id="theme-icon-sun" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- VISTA 1: SELECCIÓN DE INSTRUMENTO -->
+        <section id="view-instruments" class="fade-in">
+            <div class="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
+                <span class="inline-block px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider mb-3">
+                    Modo Ensayo y Concierto
+                </span>
+                <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3">¿Qué instrumento tocas hoy?</h2>
+                <p class="text-slate-600 dark:text-slate-400 text-sm sm:text-base">
+                    Selecciona tu instrumento para abrir automáticamente el repertorio filtrado con tu página exacta de cada PDF.
+                </p>
+            </div>
+
+            <!-- Contenedor de secciones por familia instrumental -->
+            <div id="instruments-grid" class="space-y-8 sm:space-y-10">
+                <!-- Generado dinámicamente por JS -->
+            </div>
+        </section>
+
+        <!-- VISTA 2: LISTA DE CANCIONES DEL INSTRUMENTO -->
+        <section id="view-songs" class="hidden fade-in">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
+                <div class="flex items-center gap-3">
+                    <button onclick="showView('instruments')" class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
+                    </button>
+                    <div>
+                        <p class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Repertorio seleccionado</p>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <h2 class="text-2xl sm:text-3xl font-extrabold flex items-center gap-2">
+                                <span id="selected-inst-icon">🎺</span>
+                                <span id="selected-inst-name">Trompeta 1ª</span>
+                            </h2>
+                            <button onclick="showView('instruments')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 transition" title="Elegir otro instrumento">
+                                Cambiar voz
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Buscador + Botón Cuadernillo Completo PDF -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <div class="relative w-full sm:w-64">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        <input type="text" id="song-search" oninput="renderSongsList()" placeholder="Buscar canción o estilo..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                    </div>
+                    <button onclick="downloadFullBookletPdf()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-2 shrink-0" title="Genera un PDF único con portada e índice automático ideal para Kindle o imprimir">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Cuadernillo Completo (PDF)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Barra de filtros por Estilo Musical (Subcarpetas de Google Drive) -->
+            <div class="mb-5 flex items-center gap-2 overflow-x-auto pb-2" id="style-filter-bar">
+                <!-- Generado dinámicamente por JS -->
+            </div>
+
+            <!-- Lista de tarjetas de canciones -->
+            <div id="songs-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Generado dinámicamente -->
+            </div>
+        </section>
+
+        <!-- VISTA 3: VISOR DE PARTITURA (MODO ATRIL) -->
+        <section id="view-viewer" class="hidden fade-in">
+            <!-- Barra de controles del visor -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 mb-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button onclick="exitViewer()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-semibold flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
+                        <span>Lista</span>
+                    </button>
+                    <div class="leading-tight">
+                        <div class="flex items-center gap-2">
+                            <h3 id="viewer-song-title" class="font-bold text-sm sm:text-base truncate max-w-[150px] sm:max-w-xs">Título de canción</h3>
+                            <span id="viewer-setlist-tag" class="hidden px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold uppercase">Directo</span>
+                        </div>
+                        <p id="viewer-song-meta" class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold">Trompeta · Pág. 3 de 12</p>
+                    </div>
+                </div>
+
+                <!-- Controles centrales y herramientas -->
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                    <!-- Ajuste rápido de página en el visor -->
+                    <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl px-1.5 py-1 text-xs font-bold gap-1" title="Ajustar página actual de este instrumento">
+                        <button onclick="adjustCurrentSongPage(-1)" class="px-1.5 py-0.5 rounded hover:bg-white dark:hover:bg-slate-700 transition">−p</button>
+                        <span id="viewer-page-quick" class="px-1">Pág. 1</span>
+                        <button onclick="adjustCurrentSongPage(1)" class="px-1.5 py-0.5 rounded hover:bg-white dark:hover:bg-slate-700 transition">+p</button>
+                        <button onclick="jumpToIndexPage()" class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition" title="Ir a la página 1 (índice del PDF)">Índice</button>
+                    </div>
+
+                    <!-- Selector rápido de instrumento dentro del visor -->
+                    <select id="viewer-instrument-select" onchange="switchInstrumentInViewer(this.value)" title="Cambiar de instrumento sin salir del visor" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500">
+                        <!-- Rellenado dinámicamente -->
+                    </select>
+
+                    <!-- Pantalla completa del atril -->
+                    <button onclick="toggleFullscreenViewer()" id="fullscreen-btn" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition" title="Pantalla completa">
+                        <span id="fullscreen-icon">⛶</span>
+                    </button>
+
+                    <!-- Bloquear toques accidentales en el atril -->
+                    <button onclick="toggleLockMode()" id="lock-mode-btn" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1 transition" title="Bloquear botones para evitar toques accidentales">
+                        <span id="lock-icon">🔓</span>
+                        <span id="lock-label" class="hidden md:inline">Bloquear</span>
+                    </button>
+
+                    <!-- Alternar vista 1 hoja o 2 hojas lado a lado -->
+                    <button onclick="toggleSpreadMode()" id="spread-btn" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1.5 transition" title="Alternar 1 hoja o 2 hojas lado a lado">
+                        <span>📖</span>
+                        <span id="spread-label" class="hidden md:inline">1 Hoja</span>
+                    </button>
+
+                    <!-- Lápiz de anotaciones -->
+                    <button onclick="toggleAnnotationMode()" id="pencil-btn" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1.5 transition" title="Activar lápiz para anotar sobre la partitura">
+                        <span>✏️</span>
+                        <span class="hidden md:inline">Lápiz</span>
+                    </button>
+
+                    <!-- Borrar anotaciones (solo visible en modo lápiz) -->
+                    <button onclick="clearAnnotations()" id="clear-annotations-btn" class="hidden px-2.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300 hover:bg-rose-100 text-xs font-bold transition" title="Borrar todas las marcas de esta hoja">
+                        Borrar
+                    </button>
+
+                    <!-- Descargar PDF individual de este instrumento -->
+                    <button onclick="downloadCurrentInstrumentPdf()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm" title="Extraer y descargar PDF individual para Kindle o imprimir">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        <span class="hidden md:inline">Descargar PDF</span>
+                    </button>
+
+                    <!-- Cargar PDF Real Local -->
+                    <label class="cursor-pointer px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-xs font-bold flex items-center gap-1.5 transition" title="Prueba subiendo un PDF real desde tu equipo">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        <span class="hidden lg:inline">Cargar PDF</span>
+                        <input type="file" id="real-pdf-input" accept="application/pdf" class="hidden" onchange="handleRealPdfUpload(event)">
+                    </label>
+
+                    <!-- Zoom -->
+                    <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-0.5">
+                        <button onclick="changeZoom(-0.15)" class="p-1.5 px-2.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 font-bold text-sm transition">−</button>
+                        <span id="zoom-level" class="text-xs font-semibold w-11 text-center">100%</span>
+                        <button onclick="changeZoom(0.15)" class="p-1.5 px-2.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 font-bold text-sm transition">+</button>
+                    </div>
+
+                    <!-- Anterior / Siguiente canción (compatible con pedal Bluetooth / flechas) -->
+                    <div class="flex items-center gap-1">
+                        <button onclick="navigateSong(-1)" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Canción anterior (Flecha ←)">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path></svg>
+                        </button>
+                        <button onclick="navigateSong(1)" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Siguiente canción (Flecha →)">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aviso si hay un PDF real cargado -->
+            <div id="real-pdf-banner" class="hidden mb-4 px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-800 dark:text-emerald-300">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span>📄 Viendo PDF real (<strong id="real-pdf-name">archivo.pdf</strong>) — Pág. <strong id="real-pdf-page-num">1</strong></span>
+                    <span id="auto-index-badge" class="hidden px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold">Índice detectado automáticamente (0 instrumentos)</span>
+                </div>
+                <button onclick="clearRealPdf()" class="underline font-bold hover:opacity-80">Volver a simulación</button>
+            </div>
+
+            <!-- Área del atril / hoja de partitura -->
+            <div class="w-full overflow-auto rounded-2xl bg-slate-200/70 dark:bg-slate-900/50 p-3 sm:p-6 flex justify-center min-h-[70vh] border border-slate-300/60 dark:border-slate-800">
+                <div id="sheet-scale-wrapper" class="relative origin-top transition-transform duration-200 w-full max-w-3xl">
+
+                    <!-- Velo protector cuando el modo bloqueo está activo -->
+                    <div id="lock-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/20 backdrop-blur-[1px] flex items-center justify-center p-4">
+                        <button onclick="toggleLockMode()" class="px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm shadow-2xl transition">
+                            🔒 Atril bloqueado · Pulsa aquí para desbloquear
+                        </button>
+                    </div>
+                    
+                    <!-- Capa transparente para anotaciones con dedo/stylus -->
+                    <canvas id="annotation-canvas" class="hidden absolute inset-0 z-20 w-full h-full cursor-crosshair rounded-lg"></canvas>
+
+                    <!-- Canvas para PDF Real (PDF.js) -->
+                    <canvas id="pdf-canvas" class="hidden w-full h-auto rounded-lg shadow-2xl bg-white mx-auto"></canvas>
+
+                    <!-- Hoja de partitura simulada (SVG profesional) -->
+                    <div id="simulated-sheet" class="music-paper dark:bg-slate-950 dark:text-slate-100 rounded-lg shadow-2xl p-6 sm:p-10 border border-slate-300 dark:border-slate-800 transition-colors">
+                        <!-- Cabecera de la partitura -->
+                        <div class="flex justify-between items-start border-b-2 border-slate-800 dark:border-slate-300 pb-4 mb-6">
+                            <div>
+                                <span id="sheet-instrument-badge" class="inline-block px-2.5 py-0.5 rounded bg-slate-900 dark:bg-indigo-500 text-white text-xs font-bold uppercase tracking-wider mb-1">TROMPETA</span>
+                                <h2 id="sheet-title" class="text-2xl sm:text-3xl font-serif font-bold tracking-tight">Título de la Obra</h2>
+                                <p id="sheet-style" class="text-xs sm:text-sm italic text-slate-600 dark:text-slate-400 mt-0.5">Pasodoble · ♩ = 112</p>
+                            </div>
+                            <div class="text-right font-serif">
+                                <p class="text-xs text-slate-500 dark:text-slate-400">PDF Original</p>
+                                <p id="sheet-page-label" class="text-sm sm:text-base font-bold">Pág. 3 / 12</p>
+                            </div>
+                        </div>
+
+                        <!-- Pentagramas SVG generados dinámicamente para dar aspecto real -->
+                        <div id="svg-staves-container" class="space-y-6 sm:space-y-8 py-2"></div>
+
+                        <!-- Pie de página de la hoja -->
+                        <div class="mt-8 pt-4 border-t border-slate-300 dark:border-slate-800 flex justify-between text-[11px] text-slate-500 font-serif">
+                            <span id="sheet-filename">archivo.pdf</span>
+                            <span>Generado por AtrilDigital · Solo lectura</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 5: MODO DIRECTO / SETLIST -->
+        <section id="view-setlist" class="hidden fade-in max-w-4xl mx-auto">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                <div class="flex items-center gap-3">
+                    <button onclick="showView(currentInstrument ? 'songs' : 'instruments')" class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
+                    </button>
+                    <div>
+                        <p class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Orden del concierto</p>
+                        <h2 class="text-2xl sm:text-3xl font-extrabold">Modo Directo / Setlist</h2>
+                    </div>
+                </div>
+                <button onclick="startConcertMode()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 transition">
+                    <span>▶ Iniciar Directo</span>
+                </button>
+            </div>
+
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-4">
+                Añade canciones desde el repertorio o reorganiza el orden aquí. En el visor podrás avanzar usando las <strong>flechas del teclado (← / →)</strong> o un <strong>pedal Bluetooth</strong>.
+            </p>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Columna 1: Orden actual del Setlist -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <h3 class="font-bold text-sm uppercase tracking-wider text-slate-500 mb-3">Canciones en este directo</h3>
+                    <div id="setlist-items" class="space-y-2.5"></div>
+                </div>
+
+                <!-- Columna 2: Añadir del repertorio -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <h3 class="font-bold text-sm uppercase tracking-wider text-slate-500 mb-3">Añadir del repertorio</h3>
+                    <div id="setlist-available" class="space-y-2"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 4: PANEL ADMIN / AÑADIR CANCIÓN -->
+        <section id="view-admin" class="hidden fade-in max-w-3xl mx-auto">
+            <div class="flex items-center gap-3 mb-6">
+                <button onclick="showView('instruments')" class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path></svg>
+                </button>
+                <div>
+                    <h2 class="text-2xl font-extrabold">Añadir nueva canción</h2>
+                    <p class="text-sm text-slate-500 dark:text-slate-400">Asigna subcarpeta de estilo y páginas del PDF (o deja que el lector las detecte).</p>
+                </div>
+            </div>
+
+            <form onsubmit="handleAddSong(event)" class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Título de la canción</label>
+                        <input type="text" id="new-title" required placeholder="Ej. Amparito Roca" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Estilo Musical (Subcarpeta Drive)</label>
+                        <input type="text" id="new-style" required list="styles-datalist" placeholder="Ej. Pasodobles" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                        <datalist id="styles-datalist">
+                            <option value="Pasodobles">
+                            <option value="Marchas de Procesión">
+                            <option value="Pop-Rock">
+                            <option value="Bandas Sonoras">
+                        </datalist>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Nombre del archivo PDF</label>
+                        <input type="text" id="new-file" required placeholder="Ej. amparito_roca.pdf" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Total páginas PDF</label>
+                        <input type="number" id="new-total-pages" min="1" value="22" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Página de cada instrumento (puedes sobreescribir el índice automático)</label>
+                    <div id="admin-pages-inputs" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+                </div>
+
+                <!-- Respaldo / Compartir configuración de banda -->
+                <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs text-slate-500 dark:text-slate-400">Respaldo de repertorio y setlist (JSON):</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="exportBandConfigJson()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition">
+                            ⬇️ Exportar JSON
+                        </button>
+                        <label class="cursor-pointer px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition">
+                            ⬆️ Importar JSON
+                            <input type="file" accept="application/json" class="hidden" onchange="importBandConfigJson(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-2">
+                    <button type="button" onclick="showView('instruments')" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md transition">Guardar canción</button>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <!-- MODAL: CONECTAR CON GOOGLE DRIVE -->
+    <div id="drive-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
+                        <i data-lucide="folder-sync" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">Conectar Google Drive</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Lee subcarpetas (Estilos) y PDFs con Drive API v3</p>
+                    </div>
+                </div>
+                <button onclick="closeDriveModal()" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-sm">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">ID de la Carpeta Raíz</label>
+                    <input type="text" id="drive-folder-id" placeholder="Ej. 1AbCdEfGhIjKlMnOpQrStUvWxYz" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Google Drive API Key</label>
+                    <input type="password" id="drive-api-key" placeholder="AIzaSy..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                    <p><strong class="text-slate-800 dark:text-slate-200">Para que los músicos no configuren nada:</strong> rellena <code class="px-1 bg-slate-200 dark:bg-slate-700 rounded">DEFAULT_DRIVE_CONFIG</code> en el código antes de subirlo a <strong>GitHub Pages</strong>, o guarda aquí tus datos y usa <em>"Copiar enlace de banda"</em>.</p>
+                    <p>En Google Cloud, restringe la API Key a <code class="px-1 bg-slate-200 dark:bg-slate-700 rounded">https://tu-usuario.github.io/*</code>.</p>
+                </div>
+                <div id="drive-status" class="hidden p-3 rounded-xl text-xs font-medium"></div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-6">
+                <button onclick="copyBandShareLink()" class="px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-xs font-bold transition">
+                    🔗 Copiar enlace banda
+                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="loadDriveDemoMode()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-semibold transition">
+                        Simulación
+                    </button>
+                    <button onclick="syncFromGoogleDrive()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5 transition">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        <span>Escanear nuevas</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CARGAR TODO DESDE REPOSITORIO GITHUB -->
+    <div id="github-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-center">
+                        <i data-lucide="github" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">Todo en GitHub</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Lee subcarpetas de estilos y PDFs del mismo repo</p>
+                    </div>
+                </div>
+                <button onclick="closeGithubRepoModal()" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-sm">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Repositorio (usuario/repositorio)</label>
+                    <input type="text" id="gh-repo-path" placeholder="Ej. mi-banda/partituras-banda" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Rama (por defecto main)</label>
+                    <input type="text" id="gh-repo-branch" value="main" placeholder="main" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                    <p>Sube <code class="px-1 bg-slate-200 dark:bg-slate-700 rounded">index.html</code> y tus carpetas de estilos (ej. <code class="px-1 bg-slate-200 dark:bg-slate-700 rounded">Pasodobles/obra.pdf</code>) al mismo repositorio y publica con <strong>GitHub Pages</strong>.</p>
+                </div>
+                <div id="gh-status" class="hidden p-3 rounded-xl text-xs font-medium"></div>
+            </div>
+
+            <div class="flex justify-end gap-2 mt-6">
+                <button onclick="closeGithubRepoModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-semibold transition">
+                    Cerrar
+                </button>
+                <button onclick="syncFromGithubRepo()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5 transition">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    <span>Cargar desde GitHub</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIGURACIÓN FIJA PARA TODA LA BANDA (rellena aquí si quieres que cargue sola al abrir la web)
+        // Web en GitHub Pages + PDFs en Google Drive con escaneo automático de partituras nuevas
+        const DEFAULT_DRIVE_CONFIG = {
+            folderId: '', // Ej: '1AbCdEfGhIjKlMnOpQrStUvWxYz'
+            apiKey: '',   // Ej: 'AIzaSy...'
+            autoSync: true
+        };
+
+        // Configuración opcional si todo está en un repositorio de GitHub
+        const DEFAULT_GITHUB_CONFIG = {
+            repo: 'Javier-Sancho-Team/Atril-Digital',
+            branch: 'main',
+            autoSync: false
+        };
+
+        // Iconos SVG limpios y uniformes por familia instrumental
+        const instIcons = {
+            madera: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="9.5" cy="14.5" r="1"/><circle cx="12.5" cy="11.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><path d="M18 3l3 3"/></svg>`,
+            saxo: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M7 4c0 2 2 2 2 4v8a4 4 0 0 0 8 0v-1"/><path d="M15 15h4l-1-3h-2"/><path d="M5 4h2"/><circle cx="11" cy="11" r=".6"/><circle cx="11" cy="13.5" r=".6"/></svg>`,
+            trompeta: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 14h10l6-4v8l-6-4"/><path d="M3 12v4"/><path d="M8 10v4"/><path d="M10.5 10v4"/><path d="M13 10v4"/></svg>`,
+            trompa: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.5"/><path d="M18 12h3v-3"/><path d="M6 12H3"/></svg>`,
+            trombon: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 9h13l5-3v8l-5-3H3"/><path d="M3 15h14"/><path d="M3 9v6"/><path d="M17 11v4"/></svg>`,
+            tuba: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="5" ry="2.5"/><path d="M7 6v9a5 5 0 0 0 10 0V6"/><path d="M12 10v6"/><circle cx="14.5" cy="13" r=".7"/></svg>`,
+            bombo: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="5"/><path d="M5 19l3-3"/><path d="M19 19l-3-3"/></svg>`,
+            caja: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="8" ry="3"/><path d="M4 9v6c0 1.66 3.58 3 8 3s8-1.34 8-3V9"/><path d="M4 4l6 4"/><path d="M20 4l-6 4"/></svg>`,
+            platos: `<svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><ellipse cx="9" cy="12" rx="6" ry="2.2" transform="rotate(-15 9 12)"/><ellipse cx="15" cy="13" rx="6" ry="2.2" transform="rotate(15 15 13)"/><circle cx="9" cy="12" r=".8"/><circle cx="15" cy="13" r=".8"/></svg>`
+        };
+
+        // Listado completo de instrumentos de la banda (22 voces) agrupados por sección
+        const instruments = [
+            { id: 'flauta1', name: 'Flauta 1', section: 'Viento Madera', icon: instIcons.madera, color: 'from-teal-500 to-emerald-600' },
+            { id: 'flauta2', name: 'Flauta 2', section: 'Viento Madera', icon: instIcons.madera, color: 'from-teal-500 to-emerald-600' },
+            { id: 'oboe', name: 'Oboe', section: 'Viento Madera', icon: instIcons.madera, color: 'from-emerald-600 to-green-700' },
+            { id: 'clarinete1', name: 'Clarinete 1', section: 'Viento Madera', icon: instIcons.madera, color: 'from-slate-600 to-slate-800' },
+            { id: 'clarinete2', name: 'Clarinete 2', section: 'Viento Madera', icon: instIcons.madera, color: 'from-slate-600 to-slate-800' },
+            { id: 'clarinete3', name: 'Clarinete 3', section: 'Viento Madera', icon: instIcons.madera, color: 'from-slate-600 to-slate-800' },
+            { id: 'saxoalto1', name: 'Saxo Alto 1', section: 'Saxofones', icon: instIcons.saxo, color: 'from-yellow-500 to-amber-600' },
+            { id: 'saxoalto2', name: 'Saxo Alto 2', section: 'Saxofones', icon: instIcons.saxo, color: 'from-yellow-500 to-amber-600' },
+            { id: 'saxotenor1', name: 'Saxo Tenor 1', section: 'Saxofones', icon: instIcons.saxo, color: 'from-amber-500 to-yellow-700' },
+            { id: 'saxotenor2', name: 'Saxo Tenor 2', section: 'Saxofones', icon: instIcons.saxo, color: 'from-amber-500 to-yellow-700' },
+            { id: 'trompeta1', name: 'Trompeta 1', section: 'Viento Metal', icon: instIcons.trompeta, color: 'from-amber-500 to-orange-500' },
+            { id: 'trompeta2', name: 'Trompeta 2', section: 'Viento Metal', icon: instIcons.trompeta, color: 'from-amber-500 to-orange-500' },
+            { id: 'trompeta3', name: 'Trompeta 3', section: 'Viento Metal', icon: instIcons.trompeta, color: 'from-amber-500 to-orange-500' },
+            { id: 'trompa1', name: 'Trompa 1', section: 'Viento Metal', icon: instIcons.trompa, color: 'from-orange-500 to-amber-700' },
+            { id: 'trompa2', name: 'Trompa 2', section: 'Viento Metal', icon: instIcons.trompa, color: 'from-orange-500 to-amber-700' },
+            { id: 'trombon1', name: 'Trombon 1', section: 'Viento Metal', icon: instIcons.trombon, color: 'from-orange-500 to-red-500' },
+            { id: 'trombon2', name: 'Trombon 2', section: 'Viento Metal', icon: instIcons.trombon, color: 'from-orange-500 to-red-500' },
+            { id: 'bombardino', name: 'Bombardino', section: 'Viento Metal', icon: instIcons.tuba, color: 'from-indigo-500 to-blue-600' },
+            { id: 'tuba', name: 'Tuba', section: 'Viento Metal', icon: instIcons.tuba, color: 'from-blue-600 to-indigo-800' },
+            { id: 'bombo', name: 'Bombo', section: 'Percusión', icon: instIcons.bombo, color: 'from-rose-500 to-pink-600' },
+            { id: 'caja', name: 'Caja', section: 'Percusión', icon: instIcons.caja, color: 'from-rose-500 to-red-600' },
+            { id: 'platos', name: 'Platos', section: 'Percusión', icon: instIcons.platos, color: 'from-pink-500 to-rose-700' }
+        ];
+
+        // Mapa estándar por defecto (pág. 1..22) para las canciones de ejemplo y Drive
+        const buildDefaultPages = (offset = 0) => {
+            const map = {};
+            instruments.forEach((inst, idx) => {
+                map[inst.id] = idx + 1 + offset;
+            });
+            return map;
+        };
+
+        // Repertorio organizado por subcarpetas de estilo musical
+        let songs = [
+            {
+                id: 1,
+                title: 'Suspiros de España',
+                folderStyle: 'Pasodobles',
+                style: 'Pasodobles',
+                file: 'suspiros_de_espana.pdf',
+                totalPages: 22,
+                pages: buildDefaultPages(0),
+                autoIndexCount: 22
+            },
+            {
+                id: 2,
+                title: 'La Madrugá',
+                folderStyle: 'Marchas de Procesión',
+                style: 'Marchas de Procesión',
+                file: 'la_madruga.pdf',
+                totalPages: 22,
+                pages: buildDefaultPages(0),
+                autoIndexCount: 22
+            },
+            {
+                id: 3,
+                title: 'Vivir así es morir de amor',
+                folderStyle: 'Pop-Rock',
+                style: 'Pop-Rock',
+                file: 'vivir_asi_es_morir_de_amor.pdf',
+                totalPages: 22,
+                pages: buildDefaultPages(0),
+                autoIndexCount: 22
+            },
+            {
+                id: 4,
+                title: 'Piratas del Caribe',
+                folderStyle: 'Bandas Sonoras',
+                style: 'Bandas Sonoras',
+                file: 'piratas_del_caribe.pdf',
+                totalPages: 22,
+                pages: buildDefaultPages(0),
+                autoIndexCount: 22
+            }
+        ];
+
+        // Estado de la aplicación
+        let currentInstrument = null;
+        let currentSongId = null;
+        let currentStyleFilter = 'Todos';
+        let currentZoom = 1.0;
+        let loadedPdfDoc = null;
+        let loadedPdfBytes = null;
+        let setlistIds = [1, 3, 4];
+        let isConcertMode = false;
+        let wakeLockSentinel = null;
+        let metronomeTimer = null;
+        let audioCtx = null;
+        let isAnnotationMode = false;
+        let isDrawing = false;
+        let isTwoPageSpread = false;
+        let isAtrilLocked = false;
+        let tapTimestamps = [];
+
+        // Inicialización
+        window.onload = () => {
+            if (window.lucide) lucide.createIcons();
+
+            // Leer parámetros opcionales de la URL (?folder=...&key=...)
+            const params = new URLSearchParams(window.location.search);
+            const urlFolder = params.get('folder');
+            const urlKey = params.get('key');
+
+            // Restaurar datos guardados en localStorage o configuración por defecto
+            const savedFolder = urlFolder || localStorage.getItem('atril_drive_folder') || DEFAULT_DRIVE_CONFIG.folderId;
+            const savedKey = urlKey || localStorage.getItem('atril_drive_key') || DEFAULT_DRIVE_CONFIG.apiKey;
+            if (savedFolder) {
+                document.getElementById('drive-folder-id').value = savedFolder;
+                localStorage.setItem('atril_drive_folder', savedFolder);
+            }
+            if (savedKey) {
+                document.getElementById('drive-api-key').value = savedKey;
+                localStorage.setItem('atril_drive_key', savedKey);
+            }
+
+            const savedGhRepo = params.get('ghRepo') || localStorage.getItem('atril_gh_repo') || DEFAULT_GITHUB_CONFIG.repo;
+            const savedGhBranch = params.get('ghBranch') || localStorage.getItem('atril_gh_branch') || DEFAULT_GITHUB_CONFIG.branch || 'main';
+            if (savedGhRepo) {
+                document.getElementById('gh-repo-path').value = savedGhRepo;
+                localStorage.setItem('atril_gh_repo', savedGhRepo);
+            }
+            document.getElementById('gh-repo-branch').value = savedGhBranch;
+
+            const savedSetlist = localStorage.getItem('atril_setlist');
+            if (savedSetlist) {
+                try {
+                    const parsed = JSON.parse(savedSetlist);
+                    if (Array.isArray(parsed)) setlistIds = parsed;
+                } catch (e) {}
+            }
+
+            renderInstruments();
+            renderViewerInstrumentSelect();
+            renderAdminInputs();
+            updateSetlistBadge();
+            setupAnnotationCanvas();
+
+            // Recordar último instrumento seleccionado
+            const savedInstId = localStorage.getItem('atril_instrument_id');
+            if (savedInstId && instruments.some(i => i.id === savedInstId)) {
+                selectInstrument(savedInstId, false);
+            }
+
+            // Sincronización automática si está configurada y hay carpeta + API key
+            if ((DEFAULT_DRIVE_CONFIG.autoSync || urlFolder) && savedFolder && savedKey) {
+                syncFromGoogleDrive(true);
+            } else if ((DEFAULT_GITHUB_CONFIG.autoSync || params.get('ghRepo')) && savedGhRepo) {
+                syncFromGithubRepo(true);
+            }
+
+            // Soporte para flechas de teclado / pedal Bluetooth en el visor
+            window.addEventListener('keydown', (e) => {
+                const viewerVisible = !document.getElementById('view-viewer').classList.contains('hidden');
+                if (!viewerVisible) return;
+                if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+                    e.preventDefault();
+                    navigateSong(1);
+                } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+                    e.preventDefault();
+                    navigateSong(-1);
+                }
+            });
+
+            // Gestos táctiles horizontales para pasar de canción en móvil/tablet (fuera del modo lápiz)
+            setupSwipeNavigation();
+        };
+
+        // Pasar de canción deslizando el dedo horizontalmente cuando el lápiz está desactivado
+        function setupSwipeNavigation() {
+            const viewer = document.getElementById('view-viewer');
+            if (!viewer) return;
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            viewer.addEventListener('touchstart', (e) => {
+                if (isAnnotationMode || !e.touches || e.touches.length !== 1) return;
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }, { passive: true });
+
+            viewer.addEventListener('touchend', (e) => {
+                if (isAnnotationMode || !e.changedTouches || e.changedTouches.length !== 1) return;
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                const dy = e.changedTouches[0].clientY - touchStartY;
+                if (Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+                    navigateSong(dx < 0 ? 1 : -1);
+                }
+            }, { passive: true });
+        }
+
+        // Navegación entre vistas
+        function showView(viewName) {
+            stopMetronome();
+            ['instruments', 'songs', 'viewer', 'admin', 'setlist'].forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                if (el) el.classList.add('hidden');
+            });
+            const target = document.getElementById(`view-${viewName}`);
+            if (target) target.classList.remove('hidden');
+            if (viewName === 'setlist') renderSetlistView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Salir del visor de partituras hacia la lista o setlist
+        function exitViewer() {
+            stopMetronome();
+            if (isConcertMode) {
+                isConcertMode = false;
+                showView('setlist');
+            } else {
+                showView(currentInstrument ? 'songs' : 'instruments');
+            }
+        }
+
+        // Renderizar tarjetas de instrumentos divididas por familia/sección
+        function renderInstruments() {
+            const container = document.getElementById('instruments-grid');
+            const sections = ['Viento Madera', 'Saxofones', 'Viento Metal', 'Percusión'];
+
+            container.innerHTML = sections.map(sectionName => {
+                const sectionItems = instruments.filter(inst => inst.section === sectionName);
+                return `
+                    <div>
+                        <div class="flex items-center gap-3 mb-3 sm:mb-4">
+                            <h3 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">${sectionName}</h3>
+                            <div class="h-px flex-1 bg-slate-200 dark:bg-slate-800"></div>
+                            <span class="text-xs font-semibold text-slate-400 dark:text-slate-500">${sectionItems.length} voces</span>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                            ${sectionItems.map(inst => `
+                                <button onclick="selectInstrument('${inst.id}')" class="group relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 text-left shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col items-start gap-3">
+                                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br ${inst.color} text-white flex items-center justify-center shadow-md group-hover:scale-110 transition-transform">
+                                        ${inst.icon}
+                                    </div>
+                                    <div>
+                                        <h4 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">${inst.name}</h4>
+                                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">${songs.length} partituras listas</p>
+                                    </div>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Seleccionar un instrumento
+        function selectInstrument(instId, notify = true) {
+            currentInstrument = instruments.find(i => i.id === instId);
+            if (!currentInstrument) return;
+            localStorage.setItem('atril_instrument_id', currentInstrument.id);
+            document.getElementById('selected-inst-icon').innerHTML = currentInstrument.icon;
+            document.getElementById('selected-inst-name').textContent = currentInstrument.name;
+            document.getElementById('song-search').value = '';
+            currentStyleFilter = 'Todos';
+            renderStyleFilterBar();
+            renderSongsList();
+            showView('songs');
+            if (notify) showToast(`Instrumento guardado: ${currentInstrument.name}`);
+        }
+
+        // Barra de filtros por estilo musical (subcarpetas Drive)
+        function renderStyleFilterBar() {
+            const bar = document.getElementById('style-filter-bar');
+            const styles = ['Todos', ...new Set(songs.map(s => s.folderStyle || 'General'))];
+            bar.innerHTML = styles.map(st => {
+                const active = st === currentStyleFilter;
+                const count = st === 'Todos'
+                    ? songs.length
+                    : songs.filter(s => (s.folderStyle || 'General') === st).length;
+                return `
+                    <button onclick="setStyleFilter('${st.replace(/'/g, "\\'")}')" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
+                        ${st === 'Todos' ? `📂 Todos (${count})` : `📁 ${st} (${count})`}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function setStyleFilter(styleName) {
+            currentStyleFilter = styleName;
+            renderStyleFilterBar();
+            renderSongsList();
+        }
+
+        // Renderizar lista de canciones filtrada por texto y estilo
+        function renderSongsList() {
+            const query = document.getElementById('song-search').value.toLowerCase();
+            const list = document.getElementById('songs-list');
+            const filtered = songs.filter(s => {
+                const matchesStyle = currentStyleFilter === 'Todos' || (s.folderStyle || 'General') === currentStyleFilter;
+                const matchesText = s.title.toLowerCase().includes(query) || s.style.toLowerCase().includes(query);
+                return matchesStyle && matchesText;
+            });
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<div class="col-span-full text-center py-12 text-slate-500">No se encontraron canciones para este filtro.</div>`;
+                return;
+            }
+
+            list.innerHTML = filtered.map(song => {
+                const page = song.pages[currentInstrument.id] || 1;
+                const inSetlist = setlistIds.includes(song.id);
+                return `
+                    <div class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-2xl p-4 sm:p-5 shadow-sm hover:shadow-md transition flex items-center justify-between gap-3 group">
+                        <button onclick="isConcertMode=false; openSong(${song.id})" class="flex-1 text-left min-w-0">
+                            <div class="flex items-center gap-2 mb-0.5">
+                                <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">📁 ${song.folderStyle || 'General'}</span>
+                                ${song.autoIndexCount ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">Índice ✓</span>` : ''}
+                            </div>
+                            <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition truncate">${song.title}</h3>
+                            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">${song.style} · Pág. ${page} de ${song.totalPages}</p>
+                        </button>
+                        <div class="shrink-0 flex items-center gap-1.5">
+                            <button onclick="toggleInSetlist(${song.id})" title="${inSetlist ? 'Quitar del directo' : 'Añadir al directo'}" class="p-2 rounded-xl text-xs font-bold transition ${inSetlist ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-indigo-600'}">
+                                ${inSetlist ? '★ Directo' : '☆'}
+                            </button>
+                            <button onclick="downloadSongPdf(${song.id})" title="Descargar PDF individual para este instrumento" class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Abrir visor de partitura
+        async function openSong(songId) {
+            stopMetronome();
+            tapTimestamps = [];
+            currentSongId = songId;
+            const song = songs.find(s => s.id === songId);
+            if (!song) return;
+            const page = song.pages[currentInstrument.id] || 1;
+
+            const instSelect = document.getElementById('viewer-instrument-select');
+            if (instSelect) instSelect.value = currentInstrument.id;
+
+            document.getElementById('viewer-song-title').textContent = song.title;
+            document.getElementById('viewer-song-meta').textContent = `${currentInstrument.name} · Pág. ${page} de ${song.totalPages}`;
+            document.getElementById('viewer-page-quick').textContent = `Pág. ${page}`;
+
+            const setlistTag = document.getElementById('viewer-setlist-tag');
+            if (isConcertMode) setlistTag.classList.remove('hidden');
+            else setlistTag.classList.add('hidden');
+
+            document.getElementById('sheet-instrument-badge').textContent = currentInstrument.name;
+            document.getElementById('sheet-title').textContent = song.title;
+            document.getElementById('sheet-style').textContent = song.folderStyle || song.style || 'General';
+            document.getElementById('sheet-page-label').textContent = `Pág. ${page} / ${song.totalPages}`;
+            document.getElementById('sheet-filename').textContent = song.file;
+
+            document.getElementById('real-pdf-banner').classList.add('hidden');
+            document.getElementById('pdf-canvas').classList.add('hidden');
+            document.getElementById('simulated-sheet').classList.remove('hidden');
+            generateMockStaves();
+            currentZoom = 1.0;
+            applyZoom();
+            showView('viewer');
+
+            // Si la canción proviene de Google Drive o del repositorio de GitHub, descargar el PDF binario real
+            const apiKey = localStorage.getItem('atril_drive_key') || document.getElementById('drive-api-key').value.trim();
+            if (song.localPdfUrl) {
+                try {
+                    showToast('Cargando PDF desde GitHub...', '⏳');
+                    const res = await fetch(song.localPdfUrl);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const buffer = await res.arrayBuffer();
+                    await loadPdfArrayBuffer(buffer, song.file, song);
+                } catch (err) {
+                    showToast('No se pudo cargar el PDF de GitHub (mostrando vista previa)', '⚠️');
+                }
+            } else if (song.driveFileId && apiKey) {
+                try {
+                    showToast('Descargando PDF desde Drive...', '⏳');
+                    const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(song.driveFileId)}?alt=media&key=${encodeURIComponent(apiKey)}`;
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const buffer = await res.arrayBuffer();
+                    await loadPdfArrayBuffer(buffer, song.file, song);
+                } catch (err) {
+                    showToast('No se pudo descargar el PDF de Drive (mostrando vista previa)', '⚠️');
+                }
+            } else if (loadedPdfDoc) {
+                await renderRealPdfPage(page);
+            }
+
+            setTimeout(() => {
+                resizeAnnotationCanvas();
+                loadAnnotations();
+            }, 100);
+        }
+
+        // Generar pentagramas SVG de simulación
+        function generateMockStaves() {
+            const container = document.getElementById('svg-staves-container');
+            let html = '';
+            for (let i = 0; i < 6; i++) {
+                const notes = Array.from({ length: 8 }, (_, idx) => {
+                    const cx = 75 + idx * 78;
+                    const cy = 12 + ((i * 7 + idx * 13) % 34);
+                    return `
+                        <ellipse cx="${cx}" cy="${cy}" rx="6" ry="4.5" transform="rotate(-15 ${cx} ${cy})" fill="currentColor"/>
+                        <line x1="${cx + 5}" y1="${cy}" x2="${cx + 5}" y2="${cy - 28}" stroke="currentColor" stroke-width="1.6"/>
+                    `;
+                }).join('');
+
+                html += `
+                    <svg viewBox="0 0 700 60" class="w-full h-auto text-slate-800 dark:text-slate-200 opacity-90">
+                        <line x1="0" y1="10" x2="700" y2="10" stroke="currentColor" stroke-width="1" opacity="0.6"/>
+                        <line x1="0" y1="20" x2="700" y2="20" stroke="currentColor" stroke-width="1" opacity="0.6"/>
+                        <line x1="0" y1="30" x2="700" y2="30" stroke="currentColor" stroke-width="1" opacity="0.6"/>
+                        <line x1="0" y1="40" x2="700" y2="40" stroke="currentColor" stroke-width="1" opacity="0.6"/>
+                        <line x1="0" y1="50" x2="700" y2="50" stroke="currentColor" stroke-width="1" opacity="0.6"/>
+                        <line x1="0" y1="10" x2="0" y2="50" stroke="currentColor" stroke-width="2.5"/>
+                        <line x1="360" y1="10" x2="360" y2="50" stroke="currentColor" stroke-width="1.5"/>
+                        <line x1="698" y1="10" x2="698" y2="50" stroke="currentColor" stroke-width="2"/>
+                        <text x="12" y="42" font-size="38" font-family="serif" fill="currentColor">𝄞</text>
+                        ${notes}
+                    </svg>
+                `;
+            }
+            container.innerHTML = html;
+        }
+
+        // Navegar a la canción anterior o siguiente
+        function navigateSong(direction) {
+            const list = isConcertMode && setlistIds.length > 0
+                ? setlistIds.map(id => songs.find(s => s.id === id)).filter(Boolean)
+                : songs;
+            if (list.length === 0) return;
+            const idx = list.findIndex(s => s.id === currentSongId);
+            const safeIdx = idx === -1 ? 0 : idx;
+            const nextIdx = (safeIdx + direction + list.length) % list.length;
+            openSong(list[nextIdx].id);
+        }
+
+        function changeZoom(delta) {
+            currentZoom = Math.min(2.0, Math.max(0.6, +(currentZoom + delta).toFixed(2)));
+            applyZoom();
+        }
+        function applyZoom() {
+            const scaleCss = isTwoPageSpread ? `scale(${currentZoom})` : `scale(${currentZoom})`;
+            document.getElementById('sheet-scale-wrapper').style.transform = scaleCss;
+            document.getElementById('zoom-level').textContent = `${Math.round(currentZoom * 100)}%`;
+        }
+
+        // Alternar vista a doble página en pantallas amplias
+        function toggleSpreadMode() {
+            isTwoPageSpread = !isTwoPageSpread;
+            const wrapper = document.getElementById('sheet-scale-wrapper');
+            const label = document.getElementById('spread-label');
+            if (isTwoPageSpread) {
+                wrapper.classList.remove('max-w-3xl');
+                wrapper.classList.add('max-w-6xl');
+                document.getElementById('simulated-sheet').classList.add('columns-1', 'lg:columns-2', 'gap-8');
+                if (label) label.textContent = '2 Hojas';
+                showToast('Vista a 2 columnas activada');
+            } else {
+                wrapper.classList.remove('max-w-6xl');
+                wrapper.classList.add('max-w-3xl');
+                document.getElementById('simulated-sheet').classList.remove('columns-1', 'lg:columns-2', 'gap-8');
+                if (label) label.textContent = '1 Hoja';
+                showToast('Vista a 1 hoja activada');
+            }
+            setTimeout(resizeAnnotationCanvas, 120);
+        }
+
+        // Ajuste rápido de página del instrumento en el visor
+        async function adjustCurrentSongPage(delta) {
+            const song = songs.find(s => s.id === currentSongId);
+            if (!song || !currentInstrument) return;
+            const maxPages = loadedPdfDoc ? loadedPdfDoc.numPages : (song.totalPages || 22);
+            const currentP = song.pages[currentInstrument.id] || 1;
+            const nextP = Math.min(Math.max(1, currentP + delta), maxPages);
+            song.pages[currentInstrument.id] = nextP;
+            localStorage.setItem('atril_songs', JSON.stringify(songs));
+
+            document.getElementById('viewer-song-meta').textContent = `${currentInstrument.name} · Pág. ${nextP} de ${maxPages}`;
+            document.getElementById('viewer-page-quick').textContent = `Pág. ${nextP}`;
+            document.getElementById('sheet-page-label').textContent = `Pág. ${nextP} / ${maxPages}`;
+
+            if (loadedPdfDoc) {
+                await renderRealPdfPage(nextP);
+            }
+            showToast(`${currentInstrument.name}: página ${nextP}`);
+        }
+
+        // Saltar rápidamente a la página 1 (índice del PDF)
+        async function jumpToIndexPage() {
+            const song = songs.find(s => s.id === currentSongId);
+            if (!song) return;
+            const maxPages = loadedPdfDoc ? loadedPdfDoc.numPages : (song.totalPages || 22);
+            document.getElementById('viewer-page-quick').textContent = `Pág. 1`;
+            document.getElementById('sheet-page-label').textContent = `Pág. 1 / ${maxPages}`;
+            if (loadedPdfDoc) {
+                await renderRealPdfPage(1);
+            }
+            showToast('Mostrando página 1 (índice)');
+        }
+
+        // Rellenar y cambiar de instrumento sin salir del visor
+        function renderViewerInstrumentSelect() {
+            const select = document.getElementById('viewer-instrument-select');
+            if (!select) return;
+            select.innerHTML = instruments.map(inst =>
+                `<option value="${inst.id}">${inst.name}</option>`
+            ).join('');
+            if (currentInstrument) select.value = currentInstrument.id;
+        }
+
+        function switchInstrumentInViewer(instId) {
+            const targetInst = instruments.find(i => i.id === instId);
+            if (!targetInst) return;
+            currentInstrument = targetInst;
+            localStorage.setItem('atril_instrument_id', currentInstrument.id);
+            document.getElementById('selected-inst-icon').innerHTML = currentInstrument.icon;
+            document.getElementById('selected-inst-name').textContent = currentInstrument.name;
+            if (currentSongId) {
+                openSong(currentSongId);
+            }
+            showToast(`Cambiado a ${currentInstrument.name}`);
+        }
+
+        // Alternar pantalla completa real del navegador
+        async function toggleFullscreenViewer() {
+            try {
+                if (!document.fullscreenElement) {
+                    await document.documentElement.requestFullscreen();
+                    document.getElementById('fullscreen-icon').textContent = '✕';
+                    showToast('Pantalla completa activada');
+                } else {
+                    await document.exitFullscreen();
+                    document.getElementById('fullscreen-icon').textContent = '⛶';
+                    showToast('Pantalla completa desactivada');
+                }
+            } catch (err) {
+                showToast('No se pudo cambiar a pantalla completa', '⚠️');
+            }
+        }
+
+        // Bloquear / desbloquear toques accidentales durante un pase
+        function toggleLockMode() {
+            isAtrilLocked = !isAtrilLocked;
+            const overlay = document.getElementById('lock-overlay');
+            const icon = document.getElementById('lock-icon');
+            const label = document.getElementById('lock-label');
+            const btn = document.getElementById('lock-mode-btn');
+
+            if (isAtrilLocked) {
+                if (overlay) overlay.classList.remove('hidden');
+                if (icon) icon.textContent = '🔒';
+                if (label) label.textContent = 'Bloqueado';
+                if (btn) btn.classList.add('bg-amber-500', 'text-slate-950');
+                showToast('Atril bloqueado contra toques accidentales');
+            } else {
+                if (overlay) overlay.classList.add('hidden');
+                if (icon) icon.textContent = '🔓';
+                if (label) label.textContent = 'Bloquear';
+                if (btn) btn.classList.remove('bg-amber-500', 'text-slate-950');
+                showToast('Atril desbloqueado');
+            }
+        }
+
+        // Exportar e importar configuración completa de la banda en JSON
+        function exportBandConfigJson() {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                songs,
+                setlistIds
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'atril_banda_config.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Configuración exportada (JSON)');
+        }
+
+        function importBandConfigJson(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function() {
+                try {
+                    const data = JSON.parse(this.result);
+                    if (Array.isArray(data.songs) && data.songs.length > 0) {
+                        songs = data.songs;
+                        localStorage.setItem('atril_songs', JSON.stringify(songs));
+                    }
+                    if (Array.isArray(data.setlistIds)) {
+                        setlistIds = data.setlistIds;
+                        localStorage.setItem('atril_setlist', JSON.stringify(setlistIds));
+                    }
+                    renderInstruments();
+                    renderStyleFilterBar();
+                    updateSetlistBadge();
+                    showToast('Configuración importada correctamente');
+                } catch (err) {
+                    showToast('El archivo JSON no es válido', '⚠️');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+        }
+
+        // DETECCIÓN AUTOMÁTICA DEL ÍNDICE DE INSTRUMENTOS EN UN PDF (PDF.js)
+        function matchInstrumentId(rawLabel) {
+            const text = rawLabel.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const has1 = /\b(1|1[ao]|i)\b/.test(text);
+            const has2 = /\b(2|2[ao]|ii)\b/.test(text);
+            const has3 = /\b(3|3[ao]|iii)\b/.test(text);
+
+            if (text.includes('flauta') || text.includes('flute')) return has2 ? 'flauta2' : 'flauta1';
+            if (text.includes('oboe')) return 'oboe';
+            if (text.includes('clarinete') || text.includes('clarinet')) return has3 ? 'clarinete3' : (has2 ? 'clarinete2' : 'clarinete1');
+            if (text.includes('saxo') && text.includes('alto')) return has2 ? 'saxoalto2' : 'saxoalto1';
+            if (text.includes('saxo') && text.includes('tenor')) return has2 ? 'saxotenor2' : 'saxotenor1';
+            if (text.includes('trompeta') || text.includes('trumpet')) return has3 ? 'trompeta3' : (has2 ? 'trompeta2' : 'trompeta1');
+            if (text.includes('trompa') || text.includes('horn')) return has2 ? 'trompa2' : 'trompa1';
+            if (text.includes('trombon') || text.includes('trombone')) return has2 ? 'trombon2' : 'trombon1';
+            if (text.includes('bombardino') || text.includes('euphonium')) return 'bombardino';
+            if (text.includes('tuba') || text.includes('bajo')) return 'tuba';
+            if (text.includes('bombo') || text.includes('bass drum')) return 'bombo';
+            if (text.includes('caja') || text.includes('snare')) return 'caja';
+            if (text.includes('plato') || text.includes('cymbal')) return 'platos';
+            return null;
+        }
+
+        async function detectInstrumentIndexFromPdf(pdfDoc) {
+            const detectedPages = {};
+            try {
+                // 1. Intentar leer marcadores internos del PDF (Outline / Table of Contents)
+                const outline = await pdfDoc.getOutline();
+                if (outline && outline.length > 0) {
+                    for (const item of outline) {
+                        const instId = matchInstrumentId(item.title || '');
+                        if (instId && item.dest) {
+                            let dest = item.dest;
+                            if (typeof dest === 'string') dest = await pdfDoc.getDestination(dest);
+                            if (Array.isArray(dest) && dest[0]) {
+                                const pageIdx = await pdfDoc.getPageIndex(dest[0]);
+                                if (!detectedPages[instId]) detectedPages[instId] = pageIdx + 1;
+                            }
+                        }
+                    }
+                }
+
+                // 2. Respaldo: escanear el texto de la primera página buscando patrones "Instrumento ... N" o "Instrumento - N"
+                if (Object.keys(detectedPages).length === 0) {
+                    const page1 = await pdfDoc.getPage(1);
+                    const textContent = await page1.getTextContent();
+                    const fullText = textContent.items.map(it => it.str).join(' ');
+                    const pattern = /([A-Za-zÁÉÍÓÚáéíóúñÑ0-9ªº\s\/]+?)(?:\.{2,}|\s*[-–—:]\s*|\s+)(\d{1,3})\b/g;
+                    let match;
+                    while ((match = pattern.exec(fullText)) !== null) {
+                        const label = match[1].trim();
+                        const pageNum = parseInt(match[2], 10);
+                        const instId = matchInstrumentId(label);
+                        if (instId && pageNum >= 1 && pageNum <= pdfDoc.numPages && !detectedPages[instId]) {
+                            detectedPages[instId] = pageNum;
+                        }
+                    }
+                }
+            } catch (err) {
+                console.warn('Error leyendo índice del PDF:', err);
+            }
+            return detectedPages;
+        }
+
+        // Soporte real de PDF local o remoto con PDF.js + detección automática del índice
+        async function loadPdfArrayBuffer(arrayBuffer, fileName, song) {
+            loadedPdfBytes = arrayBuffer.slice(0);
+            const typedarray = new Uint8Array(arrayBuffer);
+            loadedPdfDoc = await pdfjsLib.getDocument(typedarray).promise;
+            document.getElementById('real-pdf-name').textContent = fileName;
+            document.getElementById('real-pdf-banner').classList.remove('hidden');
+            document.getElementById('simulated-sheet').classList.add('hidden');
+            document.getElementById('pdf-canvas').classList.remove('hidden');
+
+            // Detectar índice automático
+            const detected = await detectInstrumentIndexFromPdf(loadedPdfDoc);
+            const detectedCount = Object.keys(detected).length;
+            const badge = document.getElementById('auto-index-badge');
+
+            if (detectedCount > 0 && song) {
+                song.pages = { ...song.pages, ...detected };
+                song.totalPages = loadedPdfDoc.numPages;
+                song.autoIndexCount = detectedCount;
+                localStorage.setItem('atril_songs', JSON.stringify(songs));
+                badge.textContent = `Índice detectado automáticamente (${detectedCount} instrumentos)`;
+                badge.classList.remove('hidden');
+                showToast(`Índice detectado: ${detectedCount} instrumentos encontrados`);
+            } else {
+                badge.classList.add('hidden');
+                showToast('PDF cargado (usa el panel para ajustar páginas)');
+            }
+
+            const targetPage = song ? (song.pages[currentInstrument?.id] || 1) : 1;
+            await renderRealPdfPage(targetPage);
+        }
+
+        async function renderRealPdfPage(pageNum) {
+            if (!loadedPdfDoc) return;
+            const safePage = Math.min(Math.max(1, pageNum), loadedPdfDoc.numPages);
+            const page = await loadedPdfDoc.getPage(safePage);
+            const viewport = page.getViewport({ scale: 1.5 });
+            const canvas = document.getElementById('pdf-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            document.getElementById('real-pdf-page-num').textContent = safePage;
+            document.getElementById('sheet-page-label').textContent = `Pág. ${safePage} / ${loadedPdfDoc.numPages}`;
+            document.getElementById('viewer-page-quick').textContent = `Pág. ${safePage}`;
+            setTimeout(() => {
+                resizeAnnotationCanvas();
+                loadAnnotations();
+            }, 60);
+        }
+
+        async function handleRealPdfUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            try {
+                const buffer = await file.arrayBuffer();
+                const currentSong = songs.find(s => s.id === currentSongId);
+                await loadPdfArrayBuffer(buffer, file.name, currentSong);
+            } catch (err) {
+                showToast('Error al leer el archivo PDF local', '⚠️');
+            }
+            event.target.value = '';
+        }
+
+        function clearRealPdf() {
+            loadedPdfDoc = null;
+            loadedPdfBytes = null;
+            document.getElementById('real-pdf-banner').classList.add('hidden');
+            document.getElementById('auto-index-badge').classList.add('hidden');
+            document.getElementById('pdf-canvas').classList.add('hidden');
+            document.getElementById('simulated-sheet').classList.remove('hidden');
+            if (currentSongId) openSong(currentSongId);
+        }
+
+        function openDriveModal() {
+            document.getElementById('drive-modal').classList.remove('hidden');
+            document.getElementById('drive-status').classList.add('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeDriveModal() {
+            document.getElementById('drive-modal').classList.add('hidden');
+        }
+
+        function openGithubRepoModal() {
+            document.getElementById('github-modal').classList.remove('hidden');
+            document.getElementById('gh-status').classList.add('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeGithubRepoModal() {
+            document.getElementById('github-modal').classList.add('hidden');
+        }
+
+        function setGithubStatus(msg, isError = false) {
+            const el = document.getElementById('gh-status');
+            el.className = `p-3 rounded-xl text-xs font-medium ${isError ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'}`;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        async function syncFromGithubRepo(silent = false) {
+            const repoPath = document.getElementById('gh-repo-path').value.trim();
+            const branch = (document.getElementById('gh-repo-branch').value.trim() || 'main');
+            if (!repoPath || !repoPath.includes('/')) {
+                if (!silent) setGithubStatus('Introduce el repositorio en formato usuario/repositorio.', true);
+                return;
+            }
+            localStorage.setItem('atril_gh_repo', repoPath);
+            localStorage.setItem('atril_gh_branch', branch);
+            if (!silent) setGithubStatus('Consultando carpetas y PDFs en GitHub...');
+
+            try {
+                const apiUrl = `https://api.github.com/repos/${repoPath}/contents?ref=${encodeURIComponent(branch)}`;
+                const res = await fetch(apiUrl);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const rootEntries = await res.json();
+
+                const scannedSongs = [];
+                let idCounter = Date.now();
+                let newCount = 0;
+                const existingKeys = new Set(songs.map(s => `${s.folderStyle || ''}::${s.file}`));
+
+                for (const entry of rootEntries) {
+                    if (entry.type === 'dir') {
+                        const subRes = await fetch(`${entry.url}?ref=${encodeURIComponent(branch)}`);
+                        if (!subRes.ok) continue;
+                        const subFiles = await subRes.json();
+                        for (const f of subFiles) {
+                            if (f.type === 'file' && /\.pdf$/i.test(f.name)) {
+                                const key = `${entry.name}::${f.name}`;
+                                if (!existingKeys.has(key)) newCount++;
+                                const rawUrl = f.download_url || `https://raw.githubusercontent.com/${repoPath}/${branch}/${encodeURIComponent(entry.name)}/${encodeURIComponent(f.name)}`;
+                                scannedSongs.push({
+                                    id: idCounter++,
+                                    title: f.name.replace(/\.pdf$/i, ''),
+                                    folderStyle: entry.name,
+                                    style: entry.name,
+                                    file: f.name,
+                                    localPdfUrl: rawUrl,
+                                    totalPages: 22,
+                                    pages: buildDefaultPages(0)
+                                });
+                            }
+                        }
+                    } else if (entry.type === 'file' && /\.pdf$/i.test(entry.name)) {
+                        const key = `General::${entry.name}`;
+                        if (!existingKeys.has(key)) newCount++;
+                        scannedSongs.push({
+                            id: idCounter++,
+                            title: entry.name.replace(/\.pdf$/i, ''),
+                            folderStyle: 'General',
+                            style: 'General',
+                            file: entry.name,
+                            localPdfUrl: entry.download_url,
+                            totalPages: 22,
+                            pages: buildDefaultPages(0)
+                        });
+                    }
+                }
+
+                if (scannedSongs.length === 0) {
+                    if (!silent) setGithubStatus('No se encontraron archivos PDF en el repositorio.', true);
+                    return;
+                }
+
+                songs = scannedSongs;
+                localStorage.setItem('atril_songs', JSON.stringify(songs));
+                renderInstruments();
+                renderStyleFilterBar();
+                if (!document.getElementById('view-songs').classList.contains('hidden')) renderSongsList();
+
+                if (!silent) {
+                    setGithubStatus(`Cargados ${scannedSongs.length} PDFs (${newCount} nuevos).`);
+                    showToast(`Cargados ${scannedSongs.length} PDFs desde GitHub`);
+                    setTimeout(closeGithubRepoModal, 1000);
+                }
+            } catch (err) {
+                if (!silent) setGithubStatus(`Error al leer GitHub: ${err.message}`, true);
+            }
+        }
+
+        function setDriveStatus(msg, isError = false) {
+            const el = document.getElementById('drive-status');
+            el.className = `p-3 rounded-xl text-xs font-medium ${isError ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'}`;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        function loadDriveDemoMode() {
+            const existingIds = new Set(songs.map(s => s.driveFileId || s.file));
+            const demoNew = [
+                {
+                    id: Date.now() + 1,
+                    driveFileId: 'demo-nuevo-1',
+                    title: 'Nerva (Escaneada de Drive)',
+                    folderStyle: 'Marchas de Procesión',
+                    style: 'Marchas de Procesión',
+                    file: 'nerva.pdf',
+                    totalPages: 22,
+                    pages: buildDefaultPages(0),
+                    autoIndexCount: 22
+                }
+            ].filter(item => !existingIds.has(item.driveFileId) && !existingIds.has(item.file));
+
+            if (demoNew.length > 0) {
+                songs = [...demoNew, ...songs];
+                localStorage.setItem('atril_songs', JSON.stringify(songs));
+            }
+            renderInstruments();
+            renderStyleFilterBar();
+            if (!document.getElementById('view-songs').classList.contains('hidden')) renderSongsList();
+            setDriveStatus(`Simulación completada: ${demoNew.length} partitura(s) nueva(s) detectada(s).`);
+            showToast(demoNew.length > 0 ? `Añadida ${demoNew.length} partitura nueva desde Drive` : 'No había partituras nuevas en la simulación');
+        }
+
+        async function syncFromGoogleDrive(silent = false) {
+            const folderId = document.getElementById('drive-folder-id').value.trim();
+            const apiKey = document.getElementById('drive-api-key').value.trim();
+            if (!folderId || !apiKey) {
+                if (!silent) setDriveStatus('Introduce el ID de la carpeta y la API Key de Google Drive.', true);
+                return;
+            }
+            localStorage.setItem('atril_drive_folder', folderId);
+            localStorage.setItem('atril_drive_key', apiKey);
+            if (!silent) setDriveStatus('Escaneando subcarpetas de estilos y buscando PDFs nuevos...');
+
+            try {
+                const qFolders = encodeURIComponent(`'${folderId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+                const resFolders = await fetch(`https://www.googleapis.com/drive/v3/files?q=${qFolders}&fields=files(id,name)&key=${encodeURIComponent(apiKey)}`);
+                if (!resFolders.ok) throw new Error(`HTTP ${resFolders.status} al leer subcarpetas`);
+                const dataFolders = await resFolders.json();
+                const styleFolders = dataFolders.files || [];
+
+                const existingByFileId = new Map(songs.filter(s => s.driveFileId).map(s => [s.driveFileId, s]));
+                const existingByFileName = new Map(songs.map(s => [`${s.folderStyle || ''}::${s.file}`, s]));
+                const scannedSongs = [];
+                let newCount = 0;
+                let idCounter = Date.now();
+
+                const scanFolderForPdfs = async (parentId, styleName) => {
+                    const qPdfs = encodeURIComponent(`'${parentId}' in parents and mimeType = 'application/pdf' and trashed = false`);
+                    const resPdfs = await fetch(`https://www.googleapis.com/drive/v3/files?q=${qPdfs}&fields=files(id,name)&key=${encodeURIComponent(apiKey)}`);
+                    if (!resPdfs.ok) return;
+                    const dataPdfs = await resPdfs.json();
+                    for (const pdf of (dataPdfs.files || [])) {
+                        const prev = existingByFileId.get(pdf.id) || existingByFileName.get(`${styleName}::${pdf.name}`);
+                        if (prev) {
+                            scannedSongs.push({ ...prev, driveFileId: pdf.id, folderStyle: styleName, file: pdf.name });
+                        } else {
+                            newCount++;
+                            scannedSongs.push({
+                                id: idCounter++,
+                                driveFileId: pdf.id,
+                                title: pdf.name.replace(/\.pdf$/i, ''),
+                                folderStyle: styleName,
+                                style: styleName,
+                                file: pdf.name,
+                                totalPages: 22,
+                                pages: buildDefaultPages(0)
+                            });
+                        }
+                    }
+                };
+
+                for (const folder of styleFolders) {
+                    await scanFolderForPdfs(folder.id, folder.name);
+                }
+
+                // También revisar si hay PDFs sueltos directamente en la carpeta raíz
+                await scanFolderForPdfs(folderId, 'General');
+
+                if (scannedSongs.length === 0) {
+                    if (!silent) setDriveStatus('No se encontraron PDFs dentro de la carpeta o sus subcarpetas.', true);
+                    return;
+                }
+
+                songs = scannedSongs;
+                localStorage.setItem('atril_songs', JSON.stringify(songs));
+                renderInstruments();
+                renderStyleFilterBar();
+                if (!document.getElementById('view-songs').classList.contains('hidden')) renderSongsList();
+
+                if (!silent) {
+                    setDriveStatus(`Escaneo listo: ${newCount} partitura(s) nueva(s) · ${scannedSongs.length} en total.`);
+                    showToast(newCount > 0 ? `¡${newCount} partitura(s) nueva(s) encontrada(s)!` : 'Repertorio al día, sin partituras nuevas');
+                    setTimeout(closeDriveModal, 1100);
+                } else if (newCount > 0) {
+                    showToast(`Escaneo Drive: ${newCount} partitura(s) nueva(s)`);
+                }
+            } catch (err) {
+                if (!silent) setDriveStatus(`Error al escanear Drive: ${err.message}`, true);
+            }
+        }
+
+        function copyBandShareLink() {
+            const folder = document.getElementById('drive-folder-id').value.trim();
+            const key = document.getElementById('drive-api-key').value.trim();
+            const url = new URL(window.location.href);
+            url.searchParams.delete('folder');
+            url.searchParams.delete('key');
+            if (folder) url.searchParams.set('folder', folder);
+            if (key) url.searchParams.set('key', key);
+
+            const tempInput = document.createElement('input');
+            tempInput.value = url.toString();
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast('Enlace de la banda copiado al portapapeles');
+            } catch (e) {
+                showToast('No se pudo copiar el enlace', '⚠️');
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        // Utilidad para descargar un Uint8Array como archivo PDF
+        function triggerPdfDownload(pdfBytes, filename) {
+            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // 1. Descargar PDF individual del instrumento seleccionado
+        function downloadCurrentInstrumentPdf() {
+            if (currentSongId) downloadSongPdf(currentSongId);
+        }
+
+        async function downloadSongPdf(songId) {
+            if (!window.PDFLib) {
+                showToast('Cargando librería PDF, intenta en un segundo', '⚠️');
+                return;
+            }
+            const song = songs.find(s => s.id === songId);
+            const inst = currentInstrument || instruments[0];
+            const pageNum = song.pages[inst.id] || 1;
+            const safeTitle = song.title.replace(/[^a-z0-9]/gi, '_');
+            const filename = `${safeTitle}_${inst.name.replace(/\s+/g, '')}.pdf`;
+
+            try {
+                const { PDFDocument, StandardFonts, rgb } = PDFLib;
+
+                // Si el usuario subió un PDF real, extraer exactamente esa página
+                if (loadedPdfBytes) {
+                    const srcDoc = await PDFDocument.load(loadedPdfBytes);
+                    const total = srcDoc.getPageCount();
+                    const pageIdx = Math.min(Math.max(0, pageNum - 1), total - 1);
+                    const newDoc = await PDFDocument.create();
+                    const [copiedPage] = await newDoc.copyPages(srcDoc, [pageIdx]);
+                    newDoc.addPage(copiedPage);
+                    const pdfBytes = await newDoc.save();
+                    triggerPdfDownload(pdfBytes, filename);
+                    showToast(`Extraída pág. ${pageIdx + 1}: ${filename}`);
+                    return;
+                }
+
+                // Si está en modo demostración, generar un PDF real de prueba con pdf-lib
+                const pdfDoc = await PDFDocument.create();
+                const page = pdfDoc.addPage([595.28, 841.89]); // A4
+                const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+                const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+                page.drawText(`ATRILDIGITAL - ${inst.name.toUpperCase()}`, { x: 50, y: 785, size: 11, font: fontBold, color: rgb(0.31, 0.27, 0.9) });
+                page.drawText(song.title, { x: 50, y: 750, size: 24, font: fontBold, color: rgb(0.08, 0.09, 0.12) });
+                page.drawText(`${song.style}  |  PDF Original: Pág. ${pageNum} de ${song.totalPages}`, { x: 50, y: 725, size: 11, font: fontReg, color: rgb(0.35, 0.38, 0.44) });
+
+                // Dibujar 6 pentagramas vectoriales de ejemplo
+                for (let s = 0; s < 6; s++) {
+                    const baseY = 640 - s * 95;
+                    for (let l = 0; l < 5; l++) {
+                        page.drawLine({ start: { x: 50, y: baseY - l * 8 }, end: { x: 545, y: baseY - l * 8 }, thickness: 0.7, color: rgb(0.2, 0.2, 0.25) });
+                    }
+                    // Barras de compás
+                    page.drawLine({ start: { x: 50, y: baseY }, end: { x: 50, y: baseY - 32 }, thickness: 1.5, color: rgb(0.1, 0.1, 0.1) });
+                    page.drawLine({ start: { x: 297, y: baseY }, end: { x: 297, y: baseY - 32 }, thickness: 1, color: rgb(0.1, 0.1, 0.1) });
+                    page.drawLine({ start: { x: 545, y: baseY }, end: { x: 545, y: baseY - 32 }, thickness: 1.5, color: rgb(0.1, 0.1, 0.1) });
+                    // Notas de ejemplo
+                    for (let n = 0; n < 8; n++) {
+                        const nx = 85 + n * 58;
+                        const ny = baseY - ((s * 7 + n * 5) % 4) * 8;
+                        page.drawCircle({ x: nx, y: ny, size: 4, color: rgb(0.08, 0.08, 0.1) });
+                        page.drawLine({ start: { x: nx + 3.5, y: ny }, end: { x: nx + 3.5, y: ny + 22 }, thickness: 1, color: rgb(0.08, 0.08, 0.1) });
+                    }
+                }
+
+                page.drawText('Optimizado para imprimir o enviar por Send to Kindle', { x: 50, y: 40, size: 9, font: fontReg, color: rgb(0.5, 0.5, 0.55) });
+
+                const pdfBytes = await pdfDoc.save();
+                triggerPdfDownload(pdfBytes, filename);
+                showToast(`Descargado: ${filename}`);
+            } catch (err) {
+                showToast('Error al generar el PDF', '⚠️');
+            }
+        }
+
+        // 2. Descargar Cuadernillo Completo (PDF con portada e índice automático)
+        async function downloadFullBookletPdf() {
+            if (!window.PDFLib) {
+                showToast('Cargando librería PDF, intenta en un segundo', '⚠️');
+                return;
+            }
+            const inst = currentInstrument || instruments[0];
+            try {
+                const { PDFDocument, StandardFonts, rgb } = PDFLib;
+                const pdfDoc = await PDFDocument.create();
+                const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+                const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+                // Portada
+                const cover = pdfDoc.addPage([595.28, 841.89]);
+                cover.drawRectangle({ x: 0, y: 740, width: 595.28, height: 102, color: rgb(0.31, 0.27, 0.9) });
+                cover.drawText('ATRILDIGITAL', { x: 50, y: 785, size: 22, font: fontBold, color: rgb(1, 1, 1) });
+                cover.drawText('Cuadernillo de Partituras para Banda', { x: 50, y: 760, size: 12, font: fontReg, color: rgb(0.9, 0.92, 1) });
+                cover.drawText(inst.name, { x: 50, y: 630, size: 42, font: fontBold, color: rgb(0.08, 0.09, 0.12) });
+                cover.drawText(`${songs.length} canciones recopiladas`, { x: 50, y: 595, size: 14, font: fontReg, color: rgb(0.35, 0.38, 0.44) });
+
+                // Índice automático
+                cover.drawText('INDICE DE CANCIONES', { x: 50, y: 510, size: 14, font: fontBold, color: rgb(0.31, 0.27, 0.9) });
+                songs.forEach((song, idx) => {
+                    const y = 475 - idx * 24;
+                    if (y > 80) {
+                        cover.drawText(`${idx + 1}. ${song.title}`, { x: 50, y, size: 12, font: fontBold, color: rgb(0.15, 0.15, 0.2) });
+                        cover.drawText(`Pág. ${idx + 2}`, { x: 495, y, size: 12, font: fontReg, color: rgb(0.4, 0.4, 0.45) });
+                    }
+                });
+                cover.drawText('Ideal para Send to Kindle, tablet o impresión', { x: 50, y: 40, size: 10, font: fontReg, color: rgb(0.5, 0.5, 0.55) });
+
+                // Una página por canción
+                songs.forEach((song, idx) => {
+                    const page = pdfDoc.addPage([595.28, 841.89]);
+                    const origPage = song.pages[inst.id] || 1;
+                    page.drawText(`${idx + 1}. ${song.title}`, { x: 50, y: 780, size: 20, font: fontBold, color: rgb(0.08, 0.09, 0.12) });
+                    page.drawText(`${inst.name}  |  ${song.style}  |  Origen: Pág. ${origPage}`, { x: 50, y: 755, size: 11, font: fontReg, color: rgb(0.35, 0.38, 0.44) });
+
+                    for (let s = 0; s < 5; s++) {
+                        const baseY = 670 - s * 105;
+                        for (let l = 0; l < 5; l++) {
+                            page.drawLine({ start: { x: 50, y: baseY - l * 8 }, end: { x: 545, y: baseY - l * 8 }, thickness: 0.7, color: rgb(0.2, 0.2, 0.25) });
+                        }
+                        page.drawLine({ start: { x: 50, y: baseY }, end: { x: 50, y: baseY - 32 }, thickness: 1.5, color: rgb(0.1, 0.1, 0.1) });
+                        page.drawLine({ start: { x: 545, y: baseY }, end: { x: 545, y: baseY - 32 }, thickness: 1.5, color: rgb(0.1, 0.1, 0.1) });
+                    }
+                    page.drawText(`Cuadernillo ${inst.name} - Página ${idx + 2}`, { x: 50, y: 35, size: 9, font: fontReg, color: rgb(0.5, 0.5, 0.55) });
+                });
+
+                const pdfBytes = await pdfDoc.save();
+                const filename = `Cuadernillo_${inst.name.replace(/\s+/g, '')}_Completo.pdf`;
+                triggerPdfDownload(pdfBytes, filename);
+                showToast(`Cuadernillo descargado: ${filename}`);
+            } catch (err) {
+                showToast('Error al generar el cuadernillo', '⚠️');
+            }
+        }
+
+        // 3. Gestión de Setlist / Modo Directo
+        function updateSetlistBadge() {
+            document.getElementById('setlist-badge').textContent = setlistIds.length;
+        }
+
+        function toggleInSetlist(songId) {
+            const idx = setlistIds.indexOf(songId);
+            if (idx > -1) {
+                setlistIds.splice(idx, 1);
+                showToast('Eliminada del directo');
+            } else {
+                setlistIds.push(songId);
+                showToast('Añadida al directo');
+            }
+            localStorage.setItem('atril_setlist', JSON.stringify(setlistIds));
+            updateSetlistBadge();
+            if (!document.getElementById('view-songs').classList.contains('hidden')) renderSongsList();
+            if (!document.getElementById('view-setlist').classList.contains('hidden')) renderSetlistView();
+        }
+
+        function moveSetlistItem(index, direction) {
+            const newIndex = index + direction;
+            if (newIndex < 0 || newIndex >= setlistIds.length) return;
+            const temp = setlistIds[index];
+            setlistIds[index] = setlistIds[newIndex];
+            setlistIds[newIndex] = temp;
+            localStorage.setItem('atril_setlist', JSON.stringify(setlistIds));
+            renderSetlistView();
+        }
+
+        function renderSetlistView() {
+            const itemsContainer = document.getElementById('setlist-items');
+            const availContainer = document.getElementById('setlist-available');
+
+            const selectedSongs = setlistIds.map(id => songs.find(s => s.id === id)).filter(Boolean);
+            if (selectedSongs.length === 0) {
+                itemsContainer.innerHTML = `<p class="text-sm text-slate-400 py-4 text-center">No hay canciones en el setlist.</p>`;
+            } else {
+                itemsContainer.innerHTML = selectedSongs.map((song, idx) => `
+                    <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                            <span class="font-semibold text-sm truncate">${song.title}</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="moveSetlistItem(${idx}, -1)" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-xs">↑</button>
+                            <button onclick="moveSetlistItem(${idx}, 1)" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-xs">↓</button>
+                            <button onclick="toggleInSetlist(${song.id})" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-xs font-bold">✕</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            availContainer.innerHTML = songs.filter(s => !setlistIds.includes(s.id)).map(song => `
+                <button onclick="toggleInSetlist(${song.id})" class="w-full flex items-center justify-between p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 transition text-left">
+                    <span class="font-medium text-sm">${song.title}</span>
+                    <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">+ Añadir</span>
+                </button>
+            `).join('') || `<p class="text-xs text-slate-400 py-4 text-center">Todas las canciones están en el directo.</p>`;
+        }
+
+        function startConcertMode() {
+            if (setlistIds.length === 0) {
+                showToast('Añade al menos una canción al Setlist', '⚠️');
+                return;
+            }
+            if (!currentInstrument) currentInstrument = instruments[0];
+            isConcertMode = true;
+            openSong(setlistIds[0]);
+            showToast('Modo Directo iniciado (usa ← / → para pasar)');
+        }
+
+        // 4. API WakeLock (Pantalla siempre encendida)
+        async function toggleWakeLock() {
+            const dot = document.getElementById('wakelock-dot');
+            if (!('wakeLock' in navigator)) {
+                showToast('Tu navegador no soporta WakeLock', '⚠️');
+                return;
+            }
+            try {
+                if (wakeLockSentinel) {
+                    await wakeLockSentinel.release();
+                    wakeLockSentinel = null;
+                    dot.classList.remove('bg-emerald-500');
+                    dot.classList.add('bg-slate-400');
+                    showToast('Pantalla activa desactivada');
+                } else {
+                    wakeLockSentinel = await navigator.wakeLock.request('screen');
+                    dot.classList.remove('bg-slate-400');
+                    dot.classList.add('bg-emerald-500');
+                    showToast('Pantalla siempre encendida activada');
+                }
+            } catch (err) {
+                showToast('No se pudo activar pantalla fija', '⚠️');
+            }
+        }
+
+        // 5. Metrónomo integrado minimalista (Web Audio API)
+        function playClickSound() {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.frequency.value = 1000;
+                gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.05);
+            } catch (e) {}
+        }
+
+        function toggleMetronome() {
+            if (metronomeTimer) {
+                stopMetronome();
+                return;
+            }
+            const song = songs.find(s => s.id === currentSongId);
+            const bpm = song?.bpm || 120;
+            const intervalMs = Math.round(60000 / bpm);
+            const btn = document.getElementById('metronome-btn');
+            const dot = document.getElementById('metronome-dot');
+
+            dot.classList.remove('bg-slate-400');
+            dot.classList.add('bg-indigo-500');
+            btn.classList.add('ring-2', 'ring-indigo-500');
+
+            const tick = () => {
+                playClickSound();
+                btn.classList.remove('beat-active');
+                void btn.offsetWidth;
+                btn.classList.add('beat-active');
+            };
+
+            tick();
+            metronomeTimer = setInterval(tick, intervalMs);
+        }
+
+        function stopMetronome() {
+            if (metronomeTimer) {
+                clearInterval(metronomeTimer);
+                metronomeTimer = null;
+            }
+            const btn = document.getElementById('metronome-btn');
+            const dot = document.getElementById('metronome-dot');
+            if (dot) {
+                dot.classList.remove('bg-indigo-500');
+                dot.classList.add('bg-slate-400');
+            }
+            if (btn) btn.classList.remove('ring-2', 'ring-indigo-500', 'beat-active');
+        }
+
+        // 6. Anotaciones rápidas sobre la partitura (Lápiz / Stylus) con guardado local
+        function getAnnotationKey() {
+            if (!currentSongId || !currentInstrument) return null;
+            return `atril_note_${currentSongId}_${currentInstrument.id}`;
+        }
+
+        function saveAnnotations() {
+            const key = getAnnotationKey();
+            const canvas = document.getElementById('annotation-canvas');
+            if (!key || !canvas) return;
+            try {
+                localStorage.setItem(key, canvas.toDataURL('image/png'));
+            } catch (e) {}
+        }
+
+        function loadAnnotations() {
+            const key = getAnnotationKey();
+            const canvas = document.getElementById('annotation-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (!key) return;
+            const dataUrl = localStorage.getItem(key);
+            if (!dataUrl) return;
+            const img = new Image();
+            img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            img.src = dataUrl;
+        }
+
+        function setupAnnotationCanvas() {
+            const canvas = document.getElementById('annotation-canvas');
+            const ctx = canvas.getContext('2d');
+
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: clientX - rect.left, y: clientY - rect.top };
+            };
+
+            const startDraw = (e) => {
+                if (!isAnnotationMode) return;
+                e.preventDefault();
+                isDrawing = true;
+                const pos = getPos(e);
+                ctx.beginPath();
+                ctx.moveTo(pos.x, pos.y);
+            };
+
+            const draw = (e) => {
+                if (!isDrawing || !isAnnotationMode) return;
+                e.preventDefault();
+                const pos = getPos(e);
+                ctx.lineTo(pos.x, pos.y);
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+            };
+
+            const endDraw = () => {
+                if (isDrawing) {
+                    isDrawing = false;
+                    saveAnnotations();
+                }
+            };
+
+            canvas.addEventListener('mousedown', startDraw);
+            canvas.addEventListener('mousemove', draw);
+            window.addEventListener('mouseup', endDraw);
+            canvas.addEventListener('touchstart', startDraw, { passive: false });
+            canvas.addEventListener('touchmove', draw, { passive: false });
+            window.addEventListener('touchend', endDraw);
+        }
+
+        function resizeAnnotationCanvas() {
+            const wrapper = document.getElementById('sheet-scale-wrapper');
+            const canvas = document.getElementById('annotation-canvas');
+            if (!wrapper || !canvas) return;
+            canvas.width = wrapper.clientWidth || 700;
+            canvas.height = wrapper.clientHeight || 900;
+            loadAnnotations();
+        }
+
+        function toggleAnnotationMode() {
+            isAnnotationMode = !isAnnotationMode;
+            const canvas = document.getElementById('annotation-canvas');
+            const btn = document.getElementById('pencil-btn');
+            const clearBtn = document.getElementById('clear-annotations-btn');
+
+            if (isAnnotationMode) {
+                resizeAnnotationCanvas();
+                canvas.classList.remove('hidden');
+                clearBtn.classList.remove('hidden');
+                btn.classList.add('bg-rose-600', 'text-white');
+                btn.classList.remove('bg-slate-100', 'dark:bg-slate-800');
+                showToast('Modo lápiz activado');
+            } else {
+                canvas.classList.add('hidden');
+                clearBtn.classList.add('hidden');
+                btn.classList.remove('bg-rose-600', 'text-white');
+                btn.classList.add('bg-slate-100', 'dark:bg-slate-800');
+            }
+        }
+
+        function clearAnnotations() {
+            const canvas = document.getElementById('annotation-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const key = getAnnotationKey();
+            if (key) localStorage.removeItem(key);
+        }
+
+        // Panel Admin: Generar inputs de páginas
+        function renderAdminInputs() {
+            const container = document.getElementById('admin-pages-inputs');
+            container.innerHTML = instruments.map((inst, idx) => `
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1"><span class="scale-75 origin-left inline-flex">${inst.icon}</span><span>${inst.name}</span></label>
+                    <input type="number" id="admin-page-${inst.id}" min="1" value="${idx + 1}" required class="w-full px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-center">
+                </div>
+            `).join('');
+        }
+
+        // Guardar nueva canción
+        function handleAddSong(event) {
+            event.preventDefault();
+            const pages = {};
+            instruments.forEach(inst => {
+                pages[inst.id] = parseInt(document.getElementById(`admin-page-${inst.id}`).value) || 1;
+            });
+
+            const styleText = document.getElementById('new-style').value.trim() || 'General';
+
+            const newSong = {
+                id: Date.now(),
+                title: document.getElementById('new-title').value,
+                folderStyle: styleText,
+                style: styleText,
+                file: document.getElementById('new-file').value,
+                totalPages: parseInt(document.getElementById('new-total-pages').value) || 12,
+                pages
+            };
+
+            songs.unshift(newSong);
+            localStorage.setItem('atril_songs', JSON.stringify(songs));
+            renderInstruments();
+            renderStyleFilterBar();
+            event.target.reset();
+            showToast(`"${newSong.title}" añadida a ${styleText}`);
+            showView('instruments');
+        }
+
+        // Mostrar notificación toast
+        function showToast(message, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = message;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.remove('translate-y-4', 'opacity-0');
+            }, 10);
+            setTimeout(() => {
+                toast.classList.add('translate-y-4', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
